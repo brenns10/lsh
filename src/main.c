@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <signal.h>
 
 /*
   Function Declarations for builtin shell commands:
@@ -107,6 +108,12 @@ int lsh_launch(char **args)
   pid = fork();
   if (pid == 0) {
     // Child process
+
+    // Revert to default signal handling for child process
+    if(signal(SIGINT, SIG_DFL) == SIG_ERR) {
+      perror("lsh: signal (child):");
+    }
+
     if (execvp(args[0], args) == -1) {
       perror("lsh");
     }
@@ -273,6 +280,11 @@ void lsh_loop(void)
 int main(int argc, char **argv)
 {
   // Load config files, if any.
+
+  // Prevent shell from exiting due to SIGINT (CTRL+C)
+  if(signal(SIGINT, SIG_IGN) == SIG_ERR) {
+    perror("lsh: signal:");
+  }
 
   // Run command loop.
   lsh_loop();
