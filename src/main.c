@@ -24,6 +24,7 @@ int lsh_cd(char **args);
 int lsh_help(char **args);
 int lsh_exit(char **args);
 int lsh_hello(char **args);
+int lsh_pwd(char **args);
 
 /*
   List of builtin commands, followed by their corresponding functions.
@@ -32,14 +33,16 @@ char *builtin_str[] = {
   "cd",
   "help",
   "exit",
-  "hello"
+  "hello",
+  "pwd"
 };
 
 int (*builtin_func[]) (char **) = {
   &lsh_cd,
   &lsh_help,
   &lsh_exit,
-  &lsh_hello
+  &lsh_hello,
+  &lsh_pwd
 };
 
 int lsh_num_builtins() {
@@ -85,6 +88,33 @@ int lsh_help(char **args)
 
   printf("Use the man command for information on other programs.\n");
   return 1;
+}
+
+#include <unistd.h>
+/**
+   @brief Builtin command: pwd.
+   @param args List of args. Not examined.
+   @return Always return 1, to continue executing.
+ */
+int lsh_pwd(char **args)
+{
+ #define LSH_PWD_BUFSIZE 128
+ int bufsize = LSH_PWD_BUFSIZE;
+ char *buffer =malloc(sizeof(char) * bufsize);
+ if(buffer == NULL)
+ {
+  fprintf(stderr,"malloc failed");
+  return 1;
+ }
+ if(getcwd(buffer,bufsize)==NULL)
+ {
+  fprintf(stderr,"getcwd failed");
+  free(buffer);
+  return 1; 
+ }
+ printf("Current directory: %s\n ",buffer);
+ free(buffer);
+ return 1;
 }
 
 /**
