@@ -25,6 +25,7 @@ int lsh_help(char **args);
 int lsh_exit(char **args);
 int lsh_hello(char **args);
 int lsh_pwd(char **args);
+int lsh_history(char **args);
 
 /*
   List of builtin commands, followed by their corresponding functions.
@@ -34,7 +35,8 @@ char *builtin_str[] = {
   "help",
   "exit",
   "hello",
-  "pwd"
+  "pwd",
+  "history"
 };
 
 int (*builtin_func[]) (char **) = {
@@ -42,7 +44,8 @@ int (*builtin_func[]) (char **) = {
   &lsh_help,
   &lsh_exit,
   &lsh_hello,
-  &lsh_pwd
+  &lsh_pwd,
+  &lsh_history
 };
 
 int lsh_num_builtins() {
@@ -116,6 +119,92 @@ int lsh_pwd(char **args)
  free(buffer);
  return 1;
 }
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define HISTORY_MAX 100
+static char *history[HISTORY_MAX];
+static int history_count = 0;
+/**
+   @brief Add a new line to history.
+   @param a const char *line
+   @return nothing
+ */
+int history_add(const char *line)
+{
+	//1. Null or empty input
+	if(line == NULL||*line == '\0')
+	{
+		return 1;
+	}
+	if(line[strspn(line,"\t\r\n")] == '\0')
+	{
+		return 1;
+	}
+	//2.malloc
+	char *new_line = malloc(strlen(line) + 1);
+	//3.*p NULL?
+	if(new_line == NULL)
+	{
+		perror("malloc fail");
+		return 1;
+	}
+	//4.copy string
+	strcpy( new_line, line);
+	if(history_count >= HISTORY_MAX)
+	{
+		free(history[0]);
+		for(int i = 0; i < HISTORY_MAX - 1;i++)
+		{
+			history[i] = history[i+1];
+		}
+		history_count--;
+	}
+	history[history_count] = new_line;
+	history_count++;
+} 
+
+/**
+   @brief clear all history
+   @param No param
+   @return No return
+ */
+void history_clear(void)
+{
+	for(int i = 0;i < history_count;i++)
+	{
+		//realse string
+		free(history[i]);
+		history[i] = NULL;
+	}
+	history_count = 0;
+}
+
+/**
+   @brief built in:printf history command
+   @param args
+   @return 1:keep going
+ */
+int lsh_history(char **args)
+{
+	// if history -c
+	if(args[1] == NULL)
+	{
+		for(int i = 0;i < history_count; i++)
+		{
+			printf("%s\n",history[i]);
+		}
+		return 1;
+	}
+	if(strcmp(args[1],"-c") == 0)
+	{
+		history_clear();
+		return 1;
+	}
+	
+}
+
 
 /**
    @brief Builtin command: exit.
@@ -313,6 +402,7 @@ void lsh_loop(void)
   do {
     printf("> ");
     line = lsh_read_line();
+    history_add(line);
     args = lsh_split_line(line);
     status = lsh_execute(args);
 
