@@ -1,0 +1,14 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug LSH",
+            "type": "gdb",
+            "request": "launch",
+            "program": "${workspaceFolder}/lsh",
+            "cwd": "${workspaceFolder}",
+            "gdb": "/usr/bin/gdb",
+            "preLaunchTask": "Build LSH"
+        }
+    ]
+}

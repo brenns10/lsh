@@ -18,6 +18,17 @@
 #include <string.h>
 
 /*
+  Defines
+*/
+#define HISTORY_MAX 100
+typedef struct
+{
+  char *data[HISTORY_MAX];
+  size_t head;
+  size_t count;
+} HistoryBuffer;
+static HistoryBuffer history_buffer = {0};
+/*
   Function Declarations for builtin shell commands:
  */
 int lsh_cd(char **args);
@@ -27,6 +38,14 @@ int lsh_hello(char **args);
 int lsh_pwd(char **args);
 int lsh_history(char **args);
 
+/*
+  Function Declarations for history command:
+  */
+int history_get_path(char *path, size_t size);
+int history_save(void);
+int history_load(void);
+const char *history_get(size_t index);
+size_t history_size(void);
 /*
   List of builtin commands, followed by their corresponding functions.
  */
@@ -120,12 +139,7 @@ int lsh_pwd(char **args)
  return 1;
 }
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#define HISTORY_MAX 100
-static char *history[HISTORY_MAX];
-static int history_count = 0;
+
 /**
    @brief Add a new line to history.
    @param a const char *line
@@ -152,17 +166,18 @@ int history_add(const char *line)
 	}
 	//4.copy string
 	strcpy( new_line, line);
-	if(history_count >= HISTORY_MAX)
+	if(history_buffer.count >= HISTORY_MAX)
 	{
-		free(history[0]);
+		free(history_buffer.data[history_buffer.head]);
 		for(int i = 0; i < HISTORY_MAX - 1;i++)
 		{
-			history[i] = history[i+1];
+			history_buffer.data[i] = history_buffer.data[i+1];
 		}
-		history_count--;
+		history_buffer.count--;
 	}
-	history[history_count] = new_line;
-	history_count++;
+	history_buffer.data[history_buffer.count] = new_line;
+	history_buffer.count++;
+  return 0;
 } 
 
 /**
@@ -172,13 +187,27 @@ int history_add(const char *line)
  */
 void history_clear(void)
 {
-	for(int i = 0;i < history_count;i++)
+	for(int i = 0;i < history_buffer.count;i++)
 	{
 		//realse string
-		free(history[i]);
-		history[i] = NULL;
+		free(history_buffer.data[i]);
+		history_buffer.data[i] = NULL;
 	}
-	history_count = 0;
+	history_buffer.count = 0;
+}
+
+size_t history_size(void)
+{
+  return history_buffer.count;
+}
+
+const char *history_get(size_t index)
+{
+	if(index >= history_buffer.count)
+	{
+		return NULL;
+	}
+	return history_buffer.data[index];
 }
 
 /**
@@ -191,9 +220,9 @@ int lsh_history(char **args)
 	// if history -c
 	if(args[1] == NULL)
 	{
-		for(int i = 0;i < history_count; i++)
+		for(int i = 0;i < history_buffer.count; i++)
 		{
-			printf("%s\n",history[i]);
+			printf("%s\n",history_get(i));
 		}
 		return 1;
 	}
@@ -202,9 +231,90 @@ int lsh_history(char **args)
 		history_clear();
 		return 1;
 	}
-	
+	return 1;
 }
 
+/**
+ * @brief Get the history file path.
+ * @param path Output buffer.
+ * @param size Buffer capacity.
+ * @return 0 on success, -1 on failure.
+ */
+ int history_get_path(char *path, size_t size)
+ {
+	 char *home = getenv("HOME");
+	 if(home == NULL||*home == '\0')
+	 {
+    fprintf(stderr,"HOME is not set");
+    return -1;
+	 }
+	 int ret = snprintf(path,size,"%s/.lsh_history",home);
+   if(ret < 0 || (size_t)ret >= size)
+   {
+    fprintf(stderr,"path is too long");
+    return -1;
+   }
+	 return 0;
+ }
+
+int history_load(void)
+{
+  char path[4096];
+  if(history_get_path(path,sizeof(path)) != 0)
+  {
+    fprintf(stderr,"history_get_path failed");
+    return -1;
+  }
+  FILE *fp = fopen(path,"r");
+  if(fp == NULL)
+  {
+    fprintf(stderr,"fopen failed");
+    return -1;
+  }
+  char *line = NULL;
+  size_t len = 0;
+  while(getline(&line,&len,fp) != -1)
+  {
+    line[strcspn(line, "\r\n")] = '\0';
+    history_add(line);
+  }
+  free(line);
+  fclose(fp);
+  return 0;
+}
+
+int history_save(void)
+{
+    char path[4096];
+
+    // 1. 调用history_get_path获取路径
+  if(history_get_path(path,sizeof(path)) != 0)
+  {
+    fprintf(stderr,"history_get_path failed");
+    return -1;
+  }
+    // 2. 判断路径获取是否成功
+
+    // 3. 使用fopen打开文件
+  FILE *fp = fopen(path,"w");
+  if(fp == NULL)
+  {
+    fprintf(stderr,"fopen failed");
+    return -1;
+  }
+    // 4. 判断文件是否打开成功
+
+    // 5. 遍历history数组
+  for(int i = 0;i < history_size();i++)
+  {
+    fprintf(fp,"%s\n",history_get(i));
+  }
+    // 6. 使用fprintf写入每条命令
+
+    // 7. 检查写入结果并关闭文件
+  fclose(fp);
+    return 0;
+}
 
 /**
    @brief Builtin command: exit.
@@ -419,13 +529,17 @@ void lsh_loop(void)
  */
 int main(int argc, char **argv)
 {
-  // Load config files, if any.
+    int load_status = history_load();
 
-  // Run command loop.
-  lsh_loop();
+    lsh_loop();
 
-  // Perform any shutdown/cleanup.
+    if (load_status == 0)
+    {
+        history_save();
+    }
 
-  return EXIT_SUCCESS;
+    history_clear();
+
+    return EXIT_SUCCESS;
 }
 
